@@ -1,0 +1,2294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>T3D — Conversor ZPL para PDF</title>
+
+<!-- Fontes Google -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+<!-- Bibliotecas: jsPDF, QRCode, JsBarcode, JSZip, PDF.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+    if (window['pdfjsLib']) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+</script>
+
+<style>
+    /* =========================================
+       Reset e Variáveis
+       ========================================= */
+    :root {
+        --laranja: #E8831A;
+        --laranja-escuro: #C4690F;
+        --creme: #F5E6C8;
+        --grafite-escuro: #2A2A2A;
+        --grafite-medio: #3D3D3D;
+        --fundo: #FFFFFF;
+        --texto: #F0F0F0;
+        --texto-escuro: #2A2A2A;
+        --verde: #2ECC71;
+        --verde-escuro: #27AE60;
+        --vermelho: #E74C3C;
+    }
+
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+    }
+
+    body {
+        font-family: 'Nunito', sans-serif;
+        background: var(--fundo);
+        color: var(--texto-escuro);
+        min-height: 100vh;
+        line-height: 1.5;
+        overflow-x: hidden;
+    }
+
+    /* Padrão de fundo decorativo sutil */
+    body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background-image:
+            radial-gradient(circle at 20% 10%, rgba(232, 131, 26, 0.12), transparent 45%),
+            radial-gradient(circle at 80% 80%, rgba(232, 131, 26, 0.10), transparent 45%);
+        pointer-events: none;
+        z-index: -1;
+    }
+
+    /* =========================================
+       Container Geral
+       ========================================= */
+    .container {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 2rem 1.5rem;
+    }
+
+    /* =========================================
+       Header
+       ========================================= */
+    header {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+        padding: 2rem 1rem 3rem;
+        animation: slideDown 0.6s ease-out;
+    }
+
+    @keyframes slideDown {
+        from { opacity: 0; transform: translateY(-30px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .logo-area {
+        display: flex;
+        align-items: center;
+        gap: 1.5rem;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
+    .logo-img {
+        max-width: 380px;
+        width: 100%;
+        height: auto;
+        filter: drop-shadow(0 6px 20px rgba(232, 131, 26, 0.25));
+        animation: bobbing 3s ease-in-out infinite;
+    }
+
+    @keyframes bobbing {
+        0%, 100% { transform: translateY(-4px); }
+        50% { transform: translateY(4px); }
+    }
+
+    .mascote-float {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        width: 120px;
+        height: auto;
+        z-index: 10;
+        cursor: pointer;
+        animation: bobbing 2.5s ease-in-out infinite;
+        filter: drop-shadow(0 4px 14px rgba(232, 131, 26, 0.4));
+        transition: transform 0.3s ease;
+    }
+
+    .mascote-float:hover {
+        transform: scale(1.1) rotate(-5deg);
+    }
+
+    .tagline {
+        font-size: 1.1rem;
+        color: #555;
+        text-align: center;
+        max-width: 560px;
+        font-weight: 700;
+    }
+
+    /* =========================================
+       Conversor
+       ========================================= */
+    .conversor {
+        background: var(--grafite-escuro);
+        color: var(--texto);
+        border-radius: 24px;
+        padding: 2rem;
+        box-shadow:
+            0 20px 50px rgba(42, 42, 42, 0.2),
+            0 0 0 1px rgba(232, 131, 26, 0.2);
+        margin-bottom: 2rem;
+    }
+
+    .campo {
+        margin-bottom: 1.5rem;
+    }
+
+    .campo-label {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--laranja);
+        margin-bottom: 0.6rem;
+    }
+
+    .linha-contador {
+        margin-left: auto;
+        font-size: 0.85rem;
+        color: #999;
+        font-family: 'Space Mono', monospace;
+    }
+
+    textarea#zpl-input {
+        width: 100%;
+        min-height: 300px;
+        background: var(--grafite-medio);
+        border: 2px solid rgba(232, 131, 26, 0.2);
+        border-radius: 16px;
+        padding: 1rem;
+        color: var(--texto);
+        font-family: 'Space Mono', monospace;
+        font-size: 13px;
+        resize: vertical;
+        transition: all 0.25s ease;
+        outline: none;
+    }
+
+    textarea#zpl-input:focus {
+        border-color: var(--laranja);
+        box-shadow: 0 0 0 4px rgba(232, 131, 26, 0.15);
+    }
+
+    /* =========================================
+       Área de upload de arquivo ZPL
+       ========================================= */
+    .dropzone {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.8rem;
+        background: var(--grafite-medio);
+        border: 2px dashed rgba(232, 131, 26, 0.5);
+        border-radius: 16px;
+        padding: 1.2rem;
+        margin-bottom: 1rem;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        color: #D0D0D0;
+        font-weight: 600;
+        text-align: center;
+    }
+
+    .dropzone:hover {
+        border-color: var(--laranja);
+        background: #4a4a4a;
+        color: var(--texto);
+    }
+
+    .dropzone.dragover {
+        border-color: var(--laranja);
+        background: rgba(232, 131, 26, 0.12);
+        color: var(--laranja);
+        transform: scale(1.01);
+    }
+
+    .dropzone svg {
+        flex-shrink: 0;
+        color: var(--laranja);
+    }
+
+    .dropzone-text {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        text-align: left;
+    }
+
+    .dropzone-text strong {
+        color: var(--laranja);
+        font-size: 1rem;
+    }
+
+    .dropzone-text small {
+        font-size: 0.8rem;
+        color: #999;
+    }
+
+    .dropzone input[type="file"] {
+        display: none;
+    }
+
+    .arquivo-info {
+        display: none;
+        align-items: center;
+        gap: 0.6rem;
+        background: rgba(46, 204, 113, 0.12);
+        border: 2px solid var(--verde);
+        border-radius: 12px;
+        padding: 0.7rem 1rem;
+        margin-bottom: 1rem;
+        color: var(--verde);
+        font-weight: 700;
+    }
+
+    .arquivo-info.visivel {
+        display: flex;
+    }
+
+    .arquivo-info .nome {
+        flex: 1;
+        color: var(--texto);
+        font-weight: 600;
+        font-size: 0.9rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .arquivo-info button {
+        background: transparent;
+        border: none;
+        color: var(--texto);
+        cursor: pointer;
+        font-size: 1.2rem;
+        padding: 0 0.3rem;
+        opacity: 0.7;
+    }
+
+    .arquivo-info button:hover {
+        opacity: 1;
+        color: var(--vermelho);
+    }
+
+    /* =========================================
+       Grid de configurações
+       ========================================= */
+    .config-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .config-card {
+        background: var(--grafite-medio);
+        border: 2px solid rgba(232, 131, 26, 0.15);
+        border-radius: 16px;
+        padding: 1rem;
+        transition: all 0.2s ease;
+    }
+
+    .config-card:hover {
+        transform: scale(1.02);
+        border-color: var(--laranja);
+        box-shadow: 0 6px 20px rgba(232, 131, 26, 0.18);
+    }
+
+    .config-card label {
+        display: block;
+        font-size: 0.8rem;
+        color: var(--laranja);
+        font-weight: 700;
+        margin-bottom: 0.4rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .config-card input,
+    .config-card select {
+        width: 100%;
+        background: #FFFFFF;
+        color: var(--texto-escuro);
+        border: none;
+        border-radius: 8px;
+        padding: 0.6rem 0.8rem;
+        font-family: 'Nunito', sans-serif;
+        font-size: 1rem;
+        font-weight: 700;
+        outline: none;
+        cursor: pointer;
+    }
+
+    .config-card input:focus,
+    .config-card select:focus {
+        box-shadow: 0 0 0 2px var(--laranja);
+    }
+
+    /* =========================================
+       Botão Principal
+       ========================================= */
+    .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.6rem;
+        width: 100%;
+        padding: 18px;
+        border: none;
+        border-radius: 12px;
+        font-family: 'Nunito', sans-serif;
+        font-size: 1.15rem;
+        font-weight: 800;
+        cursor: pointer;
+        transition: all 0.25s ease;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .btn-primary {
+        background: var(--laranja);
+        color: white;
+    }
+
+    .btn-primary:hover {
+        background: var(--laranja-escuro);
+        box-shadow: 0 0 24px rgba(232, 131, 26, 0.5);
+        transform: translateY(-2px);
+    }
+
+    .btn-primary:active {
+        transform: translateY(0);
+    }
+
+    .btn-primary.loading {
+        pointer-events: none;
+        background: var(--laranja-escuro);
+    }
+
+    .btn-primary.shake {
+        animation: shake 0.45s ease;
+    }
+
+    @keyframes shake {
+        0%, 100% { transform: translateX(0); }
+        20%, 60% { transform: translateX(-8px); }
+        40%, 80% { transform: translateX(8px); }
+    }
+
+    .btn-primary.pulse {
+        animation: pulse 0.4s ease;
+    }
+
+    @keyframes pulse {
+        0% { transform: scale(1); }
+        50% { transform: scale(1.03); }
+        100% { transform: scale(1); }
+    }
+
+    .spinner {
+        width: 20px;
+        height: 20px;
+        border: 3px solid rgba(255, 255, 255, 0.3);
+        border-top-color: white;
+        border-radius: 50%;
+        animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin {
+        to { transform: rotate(360deg); }
+    }
+
+    .btn-download {
+        background: var(--verde);
+        color: white;
+        animation: glow 1.6s ease-in-out infinite;
+    }
+
+    .btn-download:hover {
+        background: var(--verde-escuro);
+        transform: translateY(-2px);
+    }
+
+    @keyframes glow {
+        0%, 100% { box-shadow: 0 0 12px rgba(46, 204, 113, 0.4); }
+        50% { box-shadow: 0 0 28px rgba(46, 204, 113, 0.7); }
+    }
+
+    .btn-secondary {
+        background: var(--grafite-medio);
+        color: var(--texto);
+        border: 2px solid rgba(232, 131, 26, 0.2);
+    }
+
+    .btn-secondary:hover {
+        background: #4a4a4a;
+        border-color: var(--laranja);
+    }
+
+    /* =========================================
+       Preview/Output
+       ========================================= */
+    .preview-area {
+        display: none;
+        background: var(--grafite-escuro);
+        color: var(--texto);
+        border-radius: 24px;
+        padding: 2rem;
+        margin-bottom: 2rem;
+        box-shadow:
+            0 20px 50px rgba(42, 42, 42, 0.2),
+            0 0 0 1px rgba(232, 131, 26, 0.2);
+    }
+
+    .preview-area.visivel {
+        display: block;
+        animation: slideUp 0.5s ease-out;
+    }
+
+    @keyframes slideUp {
+        from { opacity: 0; transform: translateY(30px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .preview-titulo {
+        font-size: 1.3rem;
+        font-weight: 800;
+        color: var(--laranja);
+        margin-bottom: 1rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .preview-canvas-wrapper {
+        background: white;
+        border-radius: 12px;
+        padding: 1rem;
+        text-align: center;
+        margin-bottom: 1.5rem;
+        overflow: auto;
+        max-width: 100%;
+    }
+
+    #preview-canvas {
+        max-width: 100%;
+        height: auto;
+        background: white;
+        display: inline-block;
+    }
+
+    .preview-acoes {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 1rem;
+    }
+
+    .btn-download-png {
+        background: #3498DB;
+        color: white;
+        animation: glowBlue 1.6s ease-in-out infinite;
+    }
+
+    .btn-download-png:hover {
+        background: #2980B9;
+        transform: translateY(-2px);
+    }
+
+    @keyframes glowBlue {
+        0%, 100% { box-shadow: 0 0 12px rgba(52, 152, 219, 0.4); }
+        50% { box-shadow: 0 0 28px rgba(52, 152, 219, 0.7); }
+    }
+
+    .btn-imprimir {
+        background: var(--laranja);
+        color: white;
+    }
+
+    .btn-imprimir:hover {
+        background: var(--laranja-escuro);
+        box-shadow: 0 0 24px rgba(232, 131, 26, 0.55);
+        transform: translateY(-2px);
+    }
+
+    /* =========================================
+       Seção de Features (Lote de Etiquetas)
+       ========================================= */
+    .features {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 1.2rem;
+        margin-bottom: 2rem;
+    }
+
+    .feature-card {
+        background: linear-gradient(135deg, rgba(232, 131, 26, 0.08), rgba(245, 230, 200, 0.15));
+        border: 2px solid rgba(232, 131, 26, 0.25);
+        border-radius: 20px;
+        padding: 1.5rem;
+        text-align: center;
+        transition: all 0.25s ease;
+    }
+
+    .feature-card:hover {
+        transform: translateY(-4px);
+        border-color: var(--laranja);
+        box-shadow: 0 12px 28px rgba(232, 131, 26, 0.2);
+    }
+
+    .feature-card .feature-icon {
+        width: 56px;
+        height: 56px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--laranja);
+        color: white;
+        border-radius: 16px;
+        margin-bottom: 0.8rem;
+        box-shadow: 0 6px 16px rgba(232, 131, 26, 0.35);
+    }
+
+    .feature-card h3 {
+        color: var(--laranja);
+        font-size: 1.2rem;
+        font-weight: 800;
+        margin-bottom: 0.5rem;
+    }
+
+    .feature-card p {
+        color: #555;
+        font-size: 0.95rem;
+        font-weight: 600;
+        line-height: 1.5;
+    }
+
+    /* Card de plataformas — mesmo tamanho dos outros, conteúdo compacto */
+    .feature-card-wide .compat-grupo {
+        margin-top: 0.9rem;
+    }
+
+    .feature-card-wide .compat-grupo-titulo {
+        font-size: 0.72rem;
+        margin-bottom: 0.45rem;
+        letter-spacing: 0.5px;
+    }
+
+    .feature-card-wide .compat-badges {
+        gap: 0.35rem;
+    }
+
+    .feature-card-wide .compat-badge {
+        padding: 0.3rem 0.65rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+    }
+
+    .feature-card-wide .compat-badge .dot {
+        width: 7px;
+        height: 7px;
+    }
+
+    /* =========================================
+       Seção de Plataformas Compatíveis
+       ========================================= */
+    .compat-section {
+        background: linear-gradient(135deg, rgba(232, 131, 26, 0.05), rgba(245, 230, 200, 0.1));
+        border: 2px solid rgba(232, 131, 26, 0.2);
+        border-radius: 24px;
+        padding: 2rem;
+        margin-bottom: 2rem;
+        text-align: center;
+    }
+
+    .compat-section h2 {
+        color: var(--laranja);
+        font-size: 1.4rem;
+        font-weight: 800;
+        margin-bottom: 0.5rem;
+    }
+
+    .compat-section .subtitulo {
+        color: #666;
+        font-size: 0.95rem;
+        font-weight: 600;
+        margin-bottom: 1.5rem;
+    }
+
+    .compat-grupo {
+        margin-bottom: 1.5rem;
+    }
+
+    .compat-grupo:last-child {
+        margin-bottom: 0;
+    }
+
+    .compat-grupo-titulo {
+        font-size: 0.85rem;
+        font-weight: 800;
+        color: var(--laranja);
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        margin-bottom: 0.8rem;
+    }
+
+    .compat-badges {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.7rem;
+    }
+
+    .compat-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.6rem 1.1rem;
+        background: white;
+        border: 2px solid transparent;
+        border-radius: 999px;
+        font-size: 0.9rem;
+        font-weight: 800;
+        color: var(--texto-escuro);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+        transition: all 0.25s ease;
+        cursor: default;
+    }
+
+    .compat-badge:hover {
+        transform: translateY(-3px) scale(1.05);
+        box-shadow: 0 8px 20px rgba(232, 131, 26, 0.2);
+    }
+
+    .compat-badge .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex-shrink: 0;
+    }
+
+    /* Cores por marca */
+    .dot-ml       { background: #FFE600; box-shadow: 0 0 0 2px #FFE600; }
+    .dot-shopee   { background: #EE4D2D; }
+    .dot-amazon   { background: #FF9900; }
+    .dot-magalu   { background: #0086FF; }
+    .dot-americanas { background: #E60014; }
+    .dot-shein    { background: #000000; }
+
+    .dot-correios { background: #FFD700; }
+    .dot-jadlog   { background: #E30613; }
+    .dot-loggi    { background: #00D66F; }
+    .dot-total    { background: #003C71; }
+    .dot-braspress { background: #005CA9; }
+    .dot-azul     { background: #002D62; }
+
+    /* Contador de lote */
+    .lote-badge {
+        display: none;
+        align-items: center;
+        gap: 0.6rem;
+        background: linear-gradient(135deg, var(--laranja), var(--laranja-escuro));
+        color: white;
+        border-radius: 12px;
+        padding: 0.7rem 1rem;
+        margin-bottom: 1rem;
+        font-weight: 800;
+        box-shadow: 0 6px 18px rgba(232, 131, 26, 0.35);
+    }
+
+    .lote-badge.visivel {
+        display: flex;
+        animation: slideUp 0.4s ease-out;
+    }
+
+    .lote-badge .count {
+        background: white;
+        color: var(--laranja);
+        padding: 0.15rem 0.7rem;
+        border-radius: 999px;
+        font-size: 0.95rem;
+    }
+
+    /* Barra de progresso do lote */
+    .progresso-lote {
+        display: none;
+        margin-top: 1rem;
+        background: var(--grafite-medio);
+        border-radius: 12px;
+        padding: 0.8rem 1rem;
+        color: var(--texto);
+        font-weight: 700;
+    }
+
+    .progresso-lote.visivel {
+        display: block;
+    }
+
+    .progresso-barra {
+        height: 8px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 4px;
+        overflow: hidden;
+        margin-top: 0.5rem;
+    }
+
+    .progresso-fill {
+        height: 100%;
+        background: linear-gradient(90deg, var(--laranja), #FFB74D);
+        width: 0%;
+        transition: width 0.3s ease;
+        border-radius: 4px;
+    }
+
+    /* =========================================
+       Mensagens de erro
+       ========================================= */
+    .mensagem {
+        display: none;
+        background: rgba(231, 76, 60, 0.1);
+        border: 2px solid var(--vermelho);
+        color: var(--vermelho);
+        padding: 1rem 1.2rem;
+        border-radius: 12px;
+        margin-top: 1rem;
+        font-weight: 600;
+        align-items: center;
+        gap: 0.8rem;
+    }
+
+    .mensagem.visivel {
+        display: flex;
+    }
+
+    .mensagem svg {
+        flex-shrink: 0;
+    }
+
+    /* =========================================
+       Rodapé
+       ========================================= */
+    footer {
+        text-align: center;
+        padding: 3rem 1rem 4rem;
+        color: #555;
+        font-weight: 700;
+    }
+
+    footer .footer-bear {
+        width: 90px;
+        height: auto;
+        margin-bottom: 0.8rem;
+        animation: bobbing 2.5s ease-in-out infinite;
+    }
+
+    footer .footer-logo {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.6rem;
+        margin-bottom: 0.5rem;
+        font-size: 1.1rem;
+        color: var(--texto-escuro);
+    }
+
+    footer p {
+        font-size: 0.9rem;
+        margin-bottom: 1.5rem;
+    }
+
+    /* Redes sociais */
+    .redes-sociais {
+        display: flex;
+        justify-content: center;
+        gap: 1rem;
+        margin-top: 1rem;
+    }
+
+    .rede-link {
+        width: 48px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--grafite-escuro);
+        border: 2px solid var(--grafite-escuro);
+        border-radius: 50%;
+        color: white;
+        transition: all 0.25s ease;
+        text-decoration: none;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+
+    .rede-link:hover {
+        transform: translateY(-4px) scale(1.08);
+        border-color: var(--laranja);
+        background: var(--laranja);
+        color: white;
+        box-shadow: 0 6px 18px rgba(232, 131, 26, 0.4);
+    }
+
+    .rede-link.instagram:hover {
+        background: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888);
+        border-color: #dc2743;
+        box-shadow: 0 6px 18px rgba(220, 39, 67, 0.45);
+    }
+
+    .rede-link.youtube:hover {
+        background: #FF0000;
+        border-color: #FF0000;
+        box-shadow: 0 6px 18px rgba(255, 0, 0, 0.4);
+    }
+
+    .rede-link.whatsapp:hover {
+        background: #25D366;
+        border-color: #25D366;
+        box-shadow: 0 6px 18px rgba(37, 211, 102, 0.4);
+    }
+
+    .rede-link svg {
+        width: 22px;
+        height: 22px;
+    }
+
+    /* =========================================
+       Responsividade
+       ========================================= */
+    @media (max-width: 700px) {
+        .logo-area {
+            flex-direction: column;
+            gap: 0.8rem;
+        }
+
+        .logo-img {
+            max-width: 300px;
+        }
+
+        .mascote-float {
+            width: 80px;
+            bottom: 12px;
+            right: 12px;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .container { padding: 1rem; }
+        .conversor, .preview-area { padding: 1.2rem; }
+
+        textarea#zpl-input {
+            min-height: 250px;
+            font-size: 12px;
+        }
+
+        .config-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .preview-acoes {
+            grid-template-columns: 1fr 1fr;
+        }
+
+        .logo-img {
+            max-width: 260px;
+        }
+
+        .mascote-float {
+            width: 70px;
+        }
+
+        .rede-link {
+            width: 44px;
+            height: 44px;
+        }
+    }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+    <!-- ============================= HEADER ============================= -->
+    <header>
+        <div class="logo-area">
+            <img src="img/1.png" alt="T3D - Tudo em 3D" class="logo-img" />
+        </div>
+        <p class="tagline">Converta seus arquivos ZPL em PDF de forma rápida e gratuita</p>
+    </header>
+
+    <!-- Mascote flutuante (canto inferior direito) -->
+    <img src="img/mascote.png" alt="Mascote T3D" class="mascote-float" title="Oi! Sou o urso do T3D 🐻" />
+
+    <!-- ============================= FEATURES ============================= -->
+    <section class="features">
+        <div class="feature-card">
+            <div class="feature-icon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="1"/>
+                    <rect x="14" y="3" width="7" height="7" rx="1"/>
+                    <rect x="3" y="14" width="7" height="7" rx="1"/>
+                    <rect x="14" y="14" width="7" height="7" rx="1"/>
+                </svg>
+            </div>
+            <h3>Lote de Etiquetas</h3>
+            <p>Converta centenas de etiquetas simultaneamente. Perfeito para grandes volumes.</p>
+        </div>
+        <div class="feature-card">
+            <div class="feature-icon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="13 2 13 9 20 9"/>
+                    <path d="M20 13.5V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7"/>
+                    <polyline points="16 17 20 13 16 9"/>
+                </svg>
+            </div>
+            <h3>PDF e PNG</h3>
+            <p>Exporte suas etiquetas nos formatos mais usados, com qualidade profissional.</p>
+        </div>
+        <div class="feature-card">
+            <div class="feature-icon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="13 2 13 9 20 9"/>
+                    <path d="M20 13V8l-6-6H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h7"/>
+                    <circle cx="18" cy="18" r="3"/>
+                    <path d="M18 14v1M18 21v1M22 18h-1M15 18h-1"/>
+                </svg>
+            </div>
+            <h3>Rápido e Gratuito</h3>
+            <p>Processamento 100% no navegador. Sem cadastro, sem limites, totalmente seguro.</p>
+        </div>
+        <div class="feature-card">
+            <div class="feature-icon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
+                    <line x1="3" y1="6" x2="21" y2="6"/>
+                    <path d="M16 10a4 4 0 0 1-8 0"/>
+                </svg>
+            </div>
+            <h3>E-commerce</h3>
+            <p>Imprima etiquetas do Mercado Livre, Shopee, Amazon e outros marketplaces em qualquer impressora.</p>
+        </div>
+        <div class="feature-card">
+            <div class="feature-icon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 6 2 18 2 18 9"/>
+                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+                    <rect x="6" y="14" width="12" height="8"/>
+                </svg>
+            </div>
+            <h3>Qualquer Impressora</h3>
+            <p>Não só em impressora Zebra. Visualize e imprima em qualquer impressora comum.</p>
+        </div>
+
+        <!-- Card largo (ocupa toda a largura do grid) -->
+        <div class="feature-card feature-card-wide">
+            <div class="feature-icon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                </svg>
+            </div>
+            <h3>Plataformas Compatíveis</h3>
+            <p>Compatível com as principais plataformas de e-commerce e transportadoras do Brasil.</p>
+        </div>
+    </section>
+
+    <!-- ============================= CONVERSOR ============================= -->
+    <section class="conversor">
+
+        <!-- Entrada ZPL -->
+        <div class="campo">
+            <div class="campo-label">
+                <span>📄 Código ZPL</span>
+                <span class="linha-contador" id="contador-linhas">0 linhas</span>
+            </div>
+
+            <!-- Upload de arquivo (múltiplo + PDF + imagens) -->
+            <label class="dropzone" id="dropzone">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+                <div class="dropzone-text">
+                    <strong>Anexar etiquetas (ZPL, PDF ou imagem)</strong>
+                    <small>Aceita .zpl, .txt, .prn, .pdf, .png, .jpg — ideal para etiquetas de marketplaces</small>
+                </div>
+                <input type="file" id="arquivo-zpl"
+                    accept=".zpl,.txt,.prn,.pdf,.png,.jpg,.jpeg,text/plain,application/pdf,image/*"
+                    multiple />
+            </label>
+
+            <!-- Badge de lote: aparece quando múltiplas etiquetas são detectadas -->
+            <div class="lote-badge" id="lote-badge">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="1"/>
+                    <rect x="14" y="3" width="7" height="7" rx="1"/>
+                    <rect x="3" y="14" width="7" height="7" rx="1"/>
+                    <rect x="14" y="14" width="7" height="7" rx="1"/>
+                </svg>
+                <span>Lote detectado —</span>
+                <span class="count" id="lote-count">0</span>
+                <span>etiquetas serão convertidas</span>
+            </div>
+
+            <!-- Info do arquivo anexado -->
+            <div class="arquivo-info" id="arquivo-info">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                </svg>
+                <span class="nome" id="arquivo-nome">arquivo.zpl</span>
+                <button type="button" id="btn-remover-arquivo" title="Remover arquivo">✕</button>
+            </div>
+
+            <textarea id="zpl-input" spellcheck="false"
+                placeholder="Cole seu código ZPL aqui ou anexe um arquivo...&#10;^XA&#10;^FO50,50^ADN,36,20^FDHello World^FS&#10;^XZ"></textarea>
+        </div>
+
+        <!-- Preset de plataforma -->
+        <div class="config-card" style="margin-bottom:1rem;">
+            <label for="cfg-plataforma">🛒 Preset de Plataforma (auto-configura o tamanho)</label>
+            <select id="cfg-plataforma">
+                <option value="custom">Personalizado</option>
+                <option value="ml">Mercado Livre (100 × 150 mm)</option>
+                <option value="shopee">Shopee (100 × 150 mm)</option>
+                <option value="amazon">Amazon (100 × 150 mm)</option>
+                <option value="magalu">Magalu (100 × 150 mm)</option>
+                <option value="americanas">Americanas (100 × 150 mm)</option>
+                <option value="shein">Shein (100 × 150 mm)</option>
+                <option value="correios">Correios PLP (100 × 150 mm)</option>
+                <option value="jadlog">Jadlog (100 × 150 mm)</option>
+                <option value="loggi">Loggi (100 × 150 mm)</option>
+                <option value="total">Total Express (100 × 150 mm)</option>
+                <option value="braspress">Braspress (100 × 150 mm)</option>
+                <option value="azul">Azul Cargo (100 × 150 mm)</option>
+                <option value="a4">Folha A4 (210 × 297 mm)</option>
+                <option value="a6">Folha A6 (105 × 148 mm)</option>
+            </select>
+        </div>
+
+        <!-- Configurações -->
+        <div class="config-grid">
+            <div class="config-card">
+                <label for="cfg-largura">Largura (mm)</label>
+                <input type="number" id="cfg-largura" value="100" min="10" max="500" />
+            </div>
+            <div class="config-card">
+                <label for="cfg-altura">Altura (mm)</label>
+                <input type="number" id="cfg-altura" value="50" min="10" max="500" />
+            </div>
+            <div class="config-card">
+                <label for="cfg-dpi">DPI</label>
+                <select id="cfg-dpi">
+                    <option value="150">150 dpi</option>
+                    <option value="203" selected>203 dpi</option>
+                    <option value="300">300 dpi</option>
+                    <option value="600">600 dpi</option>
+                </select>
+            </div>
+            <div class="config-card">
+                <label for="cfg-orientacao">Orientação</label>
+                <select id="cfg-orientacao">
+                    <option value="p" selected>Retrato</option>
+                    <option value="l">Paisagem</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Botão converter -->
+        <button type="button" class="btn btn-primary" id="btn-converter">
+            <!-- Ícone impressora 3D -->
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 17v4h12v-4"/>
+                <rect x="4" y="7" width="16" height="10" rx="1.5"/>
+                <path d="M8 7V4h8v3"/>
+                <circle cx="12" cy="12" r="1"/>
+            </svg>
+            <span id="btn-texto">Converter para PDF</span>
+        </button>
+
+        <!-- Mensagem de erro -->
+        <div class="mensagem" id="mensagem-erro">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <span id="mensagem-texto">Ops! O urso não encontrou nenhum ZPL para converter.</span>
+        </div>
+
+    </section>
+
+    <!-- ============================= PREVIEW/OUTPUT ============================= -->
+    <section class="preview-area" id="preview-area">
+        <h2 class="preview-titulo" id="preview-titulo">🖨️ Pré-visualização da etiqueta</h2>
+        <div class="preview-canvas-wrapper">
+            <canvas id="preview-canvas"></canvas>
+        </div>
+
+        <div class="progresso-lote" id="progresso-lote">
+            <div id="progresso-texto">Processando lote...</div>
+            <div class="progresso-barra"><div class="progresso-fill" id="progresso-fill"></div></div>
+        </div>
+        <div class="preview-acoes">
+            <button type="button" class="btn btn-imprimir" id="btn-imprimir">
+                🖨️ Imprimir
+            </button>
+            <button type="button" class="btn btn-download" id="btn-download">
+                ⬇️ Baixar PDF
+            </button>
+            <button type="button" class="btn btn-download-png" id="btn-download-png">
+                🖼️ Baixar PNG
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-novo">
+                🔄 Nova Conversão
+            </button>
+        </div>
+    </section>
+
+    <!-- ============================= RODAPÉ ============================= -->
+    <footer>
+        <img src="img/mascote.png" alt="Mascote T3D" class="footer-bear" />
+        <div class="footer-logo">
+            <span><strong style="color: var(--laranja);">T3D</strong> — Tudo em 3D</span>
+        </div>
+        <p>Ferramenta gratuita para conversão de etiquetas ZPL</p>
+
+        <!-- Redes sociais -->
+        <div class="redes-sociais">
+            <a href="https://www.instagram.com/tudoem3dprint/" target="_blank" rel="noopener noreferrer" class="rede-link instagram" aria-label="Instagram" title="Instagram">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="2" width="20" height="20" rx="5" ry="5"/>
+                    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/>
+                    <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>
+                </svg>
+            </a>
+            <a href="https://www.youtube.com/@tudoem3dprint" target="_blank" rel="noopener noreferrer" class="rede-link youtube" aria-label="YouTube" title="YouTube">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+                </svg>
+            </a>
+            <a href="https://wa.me/558193140463" target="_blank" rel="noopener noreferrer" class="rede-link whatsapp" aria-label="WhatsApp" title="WhatsApp">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.693.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z"/>
+                </svg>
+            </a>
+        </div>
+    </footer>
+
+</div>
+
+<script>
+/* ==========================================================================
+   T3D - Conversor ZPL para PDF
+   Parser ZPL simplificado + renderização em Canvas + geração de PDF
+   ========================================================================== */
+
+// ZPL de exemplo pré-carregado
+const ZPL_EXEMPLO = `^XA
+^FO50,30^ADN,36,20^FDT3D - Tudo em 3D^FS
+^FO50,80^ADN,24,12^FDProduto: Filamento PLA^FS
+^FO50,110^ADN,24,12^FDCor: Laranja^FS
+^FO50,140^ADN,24,12^FDPeso: 1kg^FS
+^FO50,170^GB400,3,3^FS
+^FO50,185^ADN,20,10^FDSKU: T3D-PLA-OR-1KG^FS
+^BC^FO50,210^FDT3D001^FS
+^XZ`;
+
+/* =========================================
+   Elementos do DOM
+   ========================================= */
+const zplInput       = document.getElementById('zpl-input');
+const contadorLinhas = document.getElementById('contador-linhas');
+const btnConverter   = document.getElementById('btn-converter');
+const btnTexto       = document.getElementById('btn-texto');
+const btnDownload    = document.getElementById('btn-download');
+const btnDownloadPng = document.getElementById('btn-download-png');
+const btnImprimir    = document.getElementById('btn-imprimir');
+const btnNovo        = document.getElementById('btn-novo');
+const previewArea    = document.getElementById('preview-area');
+const previewCanvas  = document.getElementById('preview-canvas');
+const mensagemErro   = document.getElementById('mensagem-erro');
+const mensagemTexto  = document.getElementById('mensagem-texto');
+
+const cfgLargura    = document.getElementById('cfg-largura');
+const cfgAltura     = document.getElementById('cfg-altura');
+const cfgDpi        = document.getElementById('cfg-dpi');
+const cfgOrientacao = document.getElementById('cfg-orientacao');
+const cfgPlataforma = document.getElementById('cfg-plataforma');
+
+// Presets de tamanho por plataforma (em mm)
+const PRESETS_PLATAFORMA = {
+    ml:         { largura: 100, altura: 150 },
+    shopee:     { largura: 100, altura: 150 },
+    amazon:     { largura: 100, altura: 150 },
+    magalu:     { largura: 100, altura: 150 },
+    americanas: { largura: 100, altura: 150 },
+    shein:      { largura: 100, altura: 150 },
+    correios:   { largura: 100, altura: 150 },
+    jadlog:     { largura: 100, altura: 150 },
+    loggi:      { largura: 100, altura: 150 },
+    total:      { largura: 100, altura: 150 },
+    braspress:  { largura: 100, altura: 150 },
+    azul:       { largura: 100, altura: 150 },
+    a4:         { largura: 210, altura: 297 },
+    a6:         { largura: 105, altura: 148 }
+};
+
+// Lista de canvases prontos para qualquer tipo de entrada (ZPL/PDF/imagem)
+let canvasesImportados = [];  // preenchido quando o usuário anexa PDF/imagem
+
+cfgPlataforma.addEventListener('change', () => {
+    const preset = PRESETS_PLATAFORMA[cfgPlataforma.value];
+    if (preset) {
+        cfgLargura.value = preset.largura;
+        cfgAltura.value  = preset.altura;
+        console.log(`Preset aplicado: ${cfgPlataforma.value} → ${preset.largura}×${preset.altura}mm`);
+    }
+});
+
+const dropzone         = document.getElementById('dropzone');
+const inputArquivo     = document.getElementById('arquivo-zpl');
+const arquivoInfo      = document.getElementById('arquivo-info');
+const arquivoNome      = document.getElementById('arquivo-nome');
+const btnRemoverArquivo = document.getElementById('btn-remover-arquivo');
+
+const loteBadge      = document.getElementById('lote-badge');
+const loteCount      = document.getElementById('lote-count');
+const previewTitulo  = document.getElementById('preview-titulo');
+const progressoLote  = document.getElementById('progresso-lote');
+const progressoTexto = document.getElementById('progresso-texto');
+const progressoFill  = document.getElementById('progresso-fill');
+
+// Armazena o último PDF gerado para download
+let ultimoPDF = null;
+
+/* =========================================
+   Inicialização
+   ========================================= */
+window.addEventListener('DOMContentLoaded', () => {
+    zplInput.value = ZPL_EXEMPLO;
+    atualizarContador();
+    console.log('T3D Conversor ZPL iniciado — urso pronto para trabalhar! 🐻');
+});
+
+// Atualiza contador de linhas
+zplInput.addEventListener('input', atualizarContador);
+
+function atualizarContador() {
+    const valor = zplInput.value;
+    const linhas = valor.split('\n').length;
+    const etiquetas = contarEtiquetas(valor);
+
+    contadorLinhas.textContent = `${linhas} ${linhas === 1 ? 'linha' : 'linhas'}`;
+
+    // Mostra o badge de lote se houver 2+ etiquetas
+    if (etiquetas >= 2) {
+        loteCount.textContent = etiquetas;
+        loteBadge.classList.add('visivel');
+    } else {
+        loteBadge.classList.remove('visivel');
+    }
+}
+
+// Conta quantos blocos ^XA...^XZ existem no ZPL
+function contarEtiquetas(zpl) {
+    if (!zpl) return 0;
+    const matches = zpl.match(/\^XA[\s\S]*?\^XZ/g);
+    return matches ? matches.length : 0;
+}
+
+// Separa o ZPL em blocos individuais (uma etiqueta por bloco)
+function separarEtiquetas(zpl) {
+    const matches = zpl.match(/\^XA[\s\S]*?\^XZ/g);
+    if (!matches || matches.length === 0) {
+        // Nenhum ^XA/^XZ encontrado — trata tudo como uma etiqueta só
+        return [zpl];
+    }
+    return matches;
+}
+
+/* =========================================
+   Parser ZPL
+   Converte o código ZPL em lista de comandos estruturados
+   ========================================= */
+function parseZPL(zpl) {
+    const comandos = [];
+
+    // Normaliza quebras de linha e divide por ^
+    const texto = zpl.replace(/\r\n/g, '\n').trim();
+    const partes = texto.split('^').filter(s => s.length > 0);
+
+    // Estado mantido entre campos
+    let estado = {
+        x: 0,
+        y: 0,
+        fonte: 'A',
+        altura: 20,
+        largura: 10,
+        tipoCampo: 'texto', // texto ou barcode
+        barcodeTipo: null,
+        barcodeAltura: 50,
+        barcodeLargura: 2
+    };
+
+    for (let parte of partes) {
+        parte = parte.trim();
+        if (!parte) continue;
+
+        // ^XA / ^XZ — início e fim
+        if (parte.startsWith('XA') || parte.startsWith('XZ')) {
+            continue;
+        }
+
+        // ^FO x,y — posição
+        if (parte.startsWith('FO')) {
+            const m = parte.substring(2).match(/^(\d+),(\d+)/);
+            if (m) {
+                estado.x = parseInt(m[1], 10);
+                estado.y = parseInt(m[2], 10);
+            }
+            continue;
+        }
+
+        // ^AD / ^A0 / ^A — fonte e tamanho
+        if (parte.match(/^A[0-9A-Z]/)) {
+            // formato: A{fonte}{orientacao},{altura},{largura}
+            const m = parte.match(/^A([0-9A-Z])[NRIB]?,?(\d+)?,?(\d+)?/);
+            if (m) {
+                estado.fonte = m[1];
+                if (m[2]) estado.altura = parseInt(m[2], 10);
+                if (m[3]) estado.largura = parseInt(m[3], 10);
+            }
+            continue;
+        }
+
+        // ^CF — fonte padrão
+        if (parte.startsWith('CF')) {
+            const m = parte.substring(2).match(/^([0-9A-Z]),?(\d+)?,?(\d+)?/);
+            if (m) {
+                estado.fonte = m[1];
+                if (m[2]) estado.altura = parseInt(m[2], 10);
+                if (m[3]) estado.largura = parseInt(m[3], 10);
+            }
+            continue;
+        }
+
+        // ^BY w,r,h — parâmetros de barcode
+        if (parte.startsWith('BY')) {
+            const m = parte.substring(2).match(/^(\d+),?([\d.]+)?,?(\d+)?/);
+            if (m) {
+                estado.barcodeLargura = parseInt(m[1], 10);
+                if (m[3]) estado.barcodeAltura = parseInt(m[3], 10);
+            }
+            continue;
+        }
+
+        // ^BC — Code 128
+        if (parte.startsWith('BC')) {
+            estado.tipoCampo = 'barcode';
+            estado.barcodeTipo = 'CODE128';
+            // ^BC{orient},{altura},...
+            const m = parte.substring(2).match(/^[NRIB]?,?(\d+)?/);
+            if (m && m[1]) estado.barcodeAltura = parseInt(m[1], 10);
+            continue;
+        }
+
+        // ^BQ — QR Code
+        if (parte.startsWith('BQ')) {
+            estado.tipoCampo = 'qrcode';
+            continue;
+        }
+
+        // ^GB w,h,t — retângulo/linha
+        if (parte.startsWith('GB')) {
+            const m = parte.substring(2).match(/^(\d+),(\d+),(\d+)/);
+            if (m) {
+                comandos.push({
+                    tipo: 'retangulo',
+                    x: estado.x,
+                    y: estado.y,
+                    w: parseInt(m[1], 10),
+                    h: parseInt(m[2], 10),
+                    espessura: parseInt(m[3], 10)
+                });
+            }
+            // Descarta ^FS seguinte, consumindo
+            continue;
+        }
+
+        // ^GF — gráfico (ignorar graciosamente)
+        if (parte.startsWith('GF')) {
+            continue;
+        }
+
+        // ^FB — caixa de texto (guardar largura para quebra)
+        if (parte.startsWith('FB')) {
+            const m = parte.substring(2).match(/^(\d+)/);
+            if (m) estado.fbLargura = parseInt(m[1], 10);
+            continue;
+        }
+
+        // ^FD dados^FS — dados do campo
+        if (parte.startsWith('FD')) {
+            let dados = parte.substring(2);
+            // Remove ^FS ao final se presente (já separado pelo split, mas por segurança)
+            dados = dados.replace(/\^?FS$/i, '').replace(/FS$/i, '');
+
+            if (estado.tipoCampo === 'barcode') {
+                comandos.push({
+                    tipo: 'barcode',
+                    formato: estado.barcodeTipo || 'CODE128',
+                    dados: dados,
+                    x: estado.x,
+                    y: estado.y,
+                    altura: estado.barcodeAltura,
+                    largura: estado.barcodeLargura
+                });
+            } else if (estado.tipoCampo === 'qrcode') {
+                comandos.push({
+                    tipo: 'qrcode',
+                    dados: dados,
+                    x: estado.x,
+                    y: estado.y
+                });
+            } else {
+                comandos.push({
+                    tipo: 'texto',
+                    dados: dados,
+                    x: estado.x,
+                    y: estado.y,
+                    altura: estado.altura,
+                    largura: estado.largura,
+                    fbLargura: estado.fbLargura
+                });
+            }
+
+            // Reseta o tipo de campo para o próximo
+            estado.tipoCampo = 'texto';
+            estado.fbLargura = null;
+            continue;
+        }
+
+        // ^FS — fim do campo (ignorar, já tratado)
+        if (parte.startsWith('FS')) continue;
+
+        // Qualquer outro comando: ignorar silenciosamente
+    }
+
+    return comandos;
+}
+
+/* =========================================
+   Renderização em Canvas
+   ========================================= */
+function renderizarCanvas(comandos, larguraMm, alturaMm, dpi) {
+    // Converte mm para pixels: 1 polegada = 25.4 mm, dpi = dots per inch
+    const mmParaPx = dpi / 25.4;
+    const larguraPx = Math.round(larguraMm * mmParaPx);
+    const alturaPx  = Math.round(alturaMm * mmParaPx);
+
+    const canvas = previewCanvas;
+    canvas.width  = larguraPx;
+    canvas.height = alturaPx;
+
+    const ctx = canvas.getContext('2d');
+
+    // Fundo branco
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, larguraPx, alturaPx);
+    ctx.fillStyle = 'black';
+    ctx.strokeStyle = 'black';
+
+    // ZPL usa coordenadas em dots (pixels na resolução da impressora,
+    // geralmente 203dpi). Convertemos pelos dots relativos ao DPI escolhido.
+    // Para manter proporção: usamos escala baseada no DPI escolhido / 203 (padrão zebra)
+    const escalaZpl = dpi / 203;
+
+    for (const cmd of comandos) {
+        try {
+            desenharComando(ctx, cmd, escalaZpl);
+        } catch (err) {
+            console.warn('Erro ao desenhar comando, ignorado:', cmd, err);
+        }
+    }
+
+    return canvas;
+}
+
+function desenharComando(ctx, cmd, escala) {
+    const x = cmd.x * escala;
+    const y = cmd.y * escala;
+
+    switch (cmd.tipo) {
+        case 'texto': {
+            const tamanhoFonte = Math.max(8, cmd.altura * escala);
+            ctx.font = `${tamanhoFonte}px "Space Mono", "Courier New", monospace`;
+            ctx.fillStyle = 'black';
+            ctx.textBaseline = 'top';
+
+            // Quebra de linha para ^FB
+            if (cmd.fbLargura) {
+                quebrarTexto(ctx, cmd.dados, x, y, cmd.fbLargura * escala, tamanhoFonte * 1.2);
+            } else {
+                ctx.fillText(cmd.dados, x, y);
+            }
+            break;
+        }
+
+        case 'retangulo': {
+            const w = cmd.w * escala;
+            const h = cmd.h * escala;
+            const t = Math.max(1, cmd.espessura * escala);
+            ctx.fillStyle = 'black';
+            // Se width ou height <= espessura, é uma linha; caso contrário é borda
+            if (cmd.w <= cmd.espessura || cmd.h <= cmd.espessura) {
+                ctx.fillRect(x, y, w, h);
+            } else {
+                ctx.lineWidth = t;
+                ctx.strokeRect(x + t/2, y + t/2, w - t, h - t);
+            }
+            break;
+        }
+
+        case 'barcode': {
+            // Usa JsBarcode num canvas temporário
+            try {
+                const tempCanvas = document.createElement('canvas');
+                JsBarcode(tempCanvas, cmd.dados, {
+                    format: cmd.formato || 'CODE128',
+                    height: Math.max(40, cmd.altura * escala),
+                    width: Math.max(1, cmd.largura * escala),
+                    displayValue: true,
+                    fontSize: 14 * escala,
+                    margin: 4
+                });
+                ctx.drawImage(tempCanvas, x, y);
+            } catch (err) {
+                // fallback: desenha texto
+                console.warn('Barcode falhou, desenhando texto:', err);
+                ctx.font = `${14 * escala}px monospace`;
+                ctx.fillText(`[BC:${cmd.dados}]`, x, y);
+            }
+            break;
+        }
+
+        case 'qrcode': {
+            // Gera QR Code via qrcode.js em div temporário
+            try {
+                const tempDiv = document.createElement('div');
+                tempDiv.style.display = 'none';
+                document.body.appendChild(tempDiv);
+                new QRCode(tempDiv, {
+                    text: cmd.dados,
+                    width: 100 * escala,
+                    height: 100 * escala,
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+                // O QRCode gera um canvas ou img; pega o primeiro img ou canvas
+                const img = tempDiv.querySelector('img') || tempDiv.querySelector('canvas');
+                if (img) {
+                    if (img.tagName === 'IMG') {
+                        img.onload = () => ctx.drawImage(img, x, y);
+                        if (img.complete) ctx.drawImage(img, x, y);
+                    } else {
+                        ctx.drawImage(img, x, y);
+                    }
+                }
+                setTimeout(() => tempDiv.remove(), 1000);
+            } catch (err) {
+                // Placeholder
+                console.warn('QRCode falhou, desenhando placeholder:', err);
+                ctx.strokeStyle = 'black';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(x, y, 80 * escala, 80 * escala);
+                ctx.font = `${10 * escala}px monospace`;
+                ctx.fillText('QR', x + 10, y + 40 * escala);
+            }
+            break;
+        }
+    }
+}
+
+// Quebra texto em múltiplas linhas quando passa da largura máxima
+function quebrarTexto(ctx, texto, x, y, larguraMax, alturaLinha) {
+    const palavras = texto.split(' ');
+    let linha = '';
+    let yAtual = y;
+
+    for (const palavra of palavras) {
+        const teste = linha + palavra + ' ';
+        if (ctx.measureText(teste).width > larguraMax && linha.length > 0) {
+            ctx.fillText(linha, x, yAtual);
+            linha = palavra + ' ';
+            yAtual += alturaLinha;
+        } else {
+            linha = teste;
+        }
+    }
+    ctx.fillText(linha, x, yAtual);
+}
+
+/* =========================================
+   Geração do PDF
+   ========================================= */
+function gerarPDF(canvas, larguraMm, alturaMm, orientacao) {
+    const { jsPDF } = window.jspdf;
+
+    // Dimensões finais respeitando orientação
+    let larguraFinal = larguraMm;
+    let alturaFinal  = alturaMm;
+    if (orientacao === 'l' && larguraMm < alturaMm) {
+        larguraFinal = alturaMm;
+        alturaFinal  = larguraMm;
+    } else if (orientacao === 'p' && larguraMm > alturaMm) {
+        larguraFinal = alturaMm;
+        alturaFinal  = larguraMm;
+    }
+
+    const pdf = new jsPDF({
+        orientation: orientacao,
+        unit: 'mm',
+        format: [larguraFinal, alturaFinal]
+    });
+
+    const imgData = canvas.toDataURL('image/png', 1.0);
+    pdf.addImage(imgData, 'PNG', 0, 0, larguraFinal, alturaFinal);
+
+    return pdf;
+}
+
+/* =========================================
+   Eventos
+   ========================================= */
+btnConverter.addEventListener('click', converter);
+btnDownload.addEventListener('click', baixarPDF);
+btnDownloadPng.addEventListener('click', baixarPNG);
+btnImprimir.addEventListener('click', imprimir);
+btnNovo.addEventListener('click', novaConversao);
+
+/* =========================================
+   Upload de arquivo ZPL (click + drag & drop)
+   ========================================= */
+inputArquivo.addEventListener('change', (e) => {
+    const arquivos = e.target.files;
+    if (arquivos && arquivos.length > 0) carregarArquivos(arquivos);
+});
+
+// Drag and drop
+['dragenter', 'dragover'].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.add('dragover');
+    });
+});
+
+['dragleave', 'drop'].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropzone.classList.remove('dragover');
+    });
+});
+
+dropzone.addEventListener('drop', (e) => {
+    const arquivos = e.dataTransfer.files;
+    if (arquivos && arquivos.length > 0) carregarArquivos(arquivos);
+});
+
+// Impede o navegador de abrir arquivos soltos fora da dropzone
+['dragover', 'drop'].forEach(evt => {
+    document.addEventListener(evt, (e) => {
+        if (!dropzone.contains(e.target)) e.preventDefault();
+    });
+});
+
+btnRemoverArquivo.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    limparArquivo();
+});
+
+async function carregarArquivos(arquivos) {
+    esconderErro();
+
+    const lista = Array.from(arquivos);
+    const tamanhoTotal = lista.reduce((s, a) => s + a.size, 0);
+
+    if (tamanhoTotal > 50 * 1024 * 1024) {
+        mostrarErro('Arquivos muito grandes. 🐻 Limite total de 50 MB.');
+        return;
+    }
+
+    try {
+        // Separa arquivos por tipo
+        const zplArquivos = [];
+        const pdfArquivos = [];
+        const imgArquivos = [];
+
+        for (const arq of lista) {
+            const tipo = detectarTipoArquivo(arq);
+            if (tipo === 'pdf') pdfArquivos.push(arq);
+            else if (tipo === 'imagem') imgArquivos.push(arq);
+            else zplArquivos.push(arq); // texto/ZPL por padrão
+        }
+
+        // Reinicia canvases importados
+        canvasesImportados = [];
+
+        // 1) Processa arquivos ZPL/texto
+        if (zplArquivos.length > 0) {
+            const conteudos = await Promise.all(zplArquivos.map(arq => lerArquivoTexto(arq)));
+            zplInput.value = conteudos.join('\n');
+            atualizarContador();
+        }
+
+        // 2) Processa PDFs
+        for (const arq of pdfArquivos) {
+            const canvases = await pdfParaCanvases(arq);
+            canvasesImportados.push(...canvases);
+        }
+
+        // 3) Processa imagens
+        for (const arq of imgArquivos) {
+            const canvas = await imagemParaCanvas(arq);
+            canvasesImportados.push(canvas);
+        }
+
+        // Info visual
+        const nomes = lista.map(a => a.name).join(', ');
+        if (lista.length === 1) {
+            arquivoNome.textContent = `${lista[0].name} (${formatarTamanho(lista[0].size)})`;
+        } else {
+            arquivoNome.textContent = `${lista.length} arquivos (${formatarTamanho(tamanhoTotal)})`;
+        }
+        arquivoInfo.classList.add('visivel');
+
+        // Se importou PDF/imagem, mostra badge de lote com a contagem total
+        if (canvasesImportados.length > 0) {
+            loteCount.textContent = canvasesImportados.length;
+            if (canvasesImportados.length >= 2) {
+                loteBadge.classList.add('visivel');
+            }
+            console.log(`${canvasesImportados.length} página(s)/imagem(ns) importada(s) — pronto para converter.`);
+        }
+
+        console.log(`Carregado: ${zplArquivos.length} ZPL, ${pdfArquivos.length} PDF, ${imgArquivos.length} imagens`);
+    } catch (err) {
+        mostrarErro(`O urso não conseguiu ler algum dos arquivos. 🐻 ${err.message}`);
+        console.error(err);
+    }
+}
+
+function detectarTipoArquivo(arquivo) {
+    const nome = arquivo.name.toLowerCase();
+    const tipo = (arquivo.type || '').toLowerCase();
+    if (tipo === 'application/pdf' || nome.endsWith('.pdf')) return 'pdf';
+    if (tipo.startsWith('image/') || /\.(png|jpg|jpeg|webp|gif|bmp)$/.test(nome)) return 'imagem';
+    return 'texto';
+}
+
+function lerArquivoTexto(arquivo) {
+    return new Promise((resolve, reject) => {
+        const leitor = new FileReader();
+        leitor.onload = e => resolve(e.target.result);
+        leitor.onerror = () => reject(new Error(`Erro ao ler ${arquivo.name}`));
+        leitor.readAsText(arquivo);
+    });
+}
+
+// Renderiza todas as páginas de um PDF em canvases
+async function pdfParaCanvases(arquivo) {
+    if (!window.pdfjsLib) {
+        throw new Error('pdf.js não está carregado — recarregue a página.');
+    }
+
+    const buffer = await arquivo.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+    const canvases = [];
+
+    // Qualidade baseada no DPI configurado
+    const dpi = parseInt(cfgDpi.value, 10) || 203;
+    // pdf.js usa 72dpi como base, scale = dpi/72
+    const scale = dpi / 72;
+
+    for (let i = 1; i <= pdf.numPages; i++) {
+        const pagina = await pdf.getPage(i);
+        const viewport = pagina.getViewport({ scale });
+
+        const canvas = document.createElement('canvas');
+        canvas.width  = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+
+        // Fundo branco (PDFs podem ter transparência)
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        await pagina.render({ canvasContext: ctx, viewport }).promise;
+        canvases.push(canvas);
+    }
+
+    console.log(`PDF ${arquivo.name}: ${canvases.length} página(s) renderizada(s)`);
+    return canvases;
+}
+
+// Carrega imagem em canvas
+function imagemParaCanvas(arquivo) {
+    return new Promise((resolve, reject) => {
+        const leitor = new FileReader();
+        leitor.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width  = img.naturalWidth;
+                canvas.height = img.naturalHeight;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = 'white';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0);
+                resolve(canvas);
+            };
+            img.onerror = () => reject(new Error(`Erro ao carregar imagem ${arquivo.name}`));
+            img.src = e.target.result;
+        };
+        leitor.onerror = () => reject(new Error(`Erro ao ler ${arquivo.name}`));
+        leitor.readAsDataURL(arquivo);
+    });
+}
+
+function limparArquivo() {
+    inputArquivo.value = '';
+    arquivoInfo.classList.remove('visivel');
+    arquivoNome.textContent = '';
+}
+
+function formatarTamanho(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+// Armazena os canvases individuais do lote para download em PNG
+let canvasesLote = [];
+
+async function converter() {
+    esconderErro();
+    const zpl = zplInput.value.trim();
+    const temImportados = canvasesImportados && canvasesImportados.length > 0;
+
+    // Validação
+    if (!zpl && !temImportados) {
+        btnConverter.classList.add('shake');
+        setTimeout(() => btnConverter.classList.remove('shake'), 500);
+        mostrarErro('Ops! O urso não encontrou nada para converter. 🐻 Cole um ZPL ou anexe um arquivo.');
+        return;
+    }
+
+    if (zpl && !zpl.includes('^') && !temImportados) {
+        mostrarErro('Hmm... isso não parece ser um ZPL válido. 🐻 Códigos ZPL começam com ^XA e terminam com ^XZ.');
+        return;
+    }
+
+    // Feedback visual de loading
+    btnConverter.classList.add('loading', 'pulse');
+    btnTexto.textContent = 'Convertendo...';
+    const iconeOriginal = btnConverter.querySelector('svg');
+    iconeOriginal.style.display = 'none';
+
+    const spinner = document.createElement('div');
+    spinner.className = 'spinner';
+    btnConverter.insertBefore(spinner, btnTexto);
+
+    try {
+        await new Promise(r => setTimeout(r, 300));
+
+        // Lê configurações
+        const largura    = parseFloat(cfgLargura.value) || 100;
+        const altura     = parseFloat(cfgAltura.value) || 50;
+        const dpi        = parseInt(cfgDpi.value, 10) || 203;
+        const orientacao = cfgOrientacao.value;
+
+        // Separa etiquetas ZPL individuais (pode estar vazio se só há importados)
+        const etiquetasZpl = zpl ? separarEtiquetas(zpl) : [];
+        // Total: ZPL + PDFs/imagens importados
+        const qtd = etiquetasZpl.length + canvasesImportados.length;
+
+        console.log(`Configurações:`, { largura, altura, dpi, orientacao });
+        console.log(`Total: ${qtd} etiqueta(s) — ${etiquetasZpl.length} ZPL + ${canvasesImportados.length} importado(s)`);
+
+        // Modo lote: mostra progresso
+        if (qtd > 1) {
+            progressoLote.classList.add('visivel');
+            progressoTexto.textContent = `Processando 0 de ${qtd} etiquetas...`;
+            progressoFill.style.width = '0%';
+            previewTitulo.textContent = `🖨️ Lote de ${qtd} etiquetas`;
+            btnTexto.textContent = `Convertendo lote (0/${qtd})...`;
+        } else {
+            previewTitulo.textContent = '🖨️ Pré-visualização da etiqueta';
+            progressoLote.classList.remove('visivel');
+        }
+
+        // Inicia o PDF
+        const { jsPDF } = window.jspdf;
+        let larguraFinal = largura, alturaFinal = altura;
+        if (orientacao === 'l' && largura < altura) {
+            larguraFinal = altura; alturaFinal = largura;
+        } else if (orientacao === 'p' && largura > altura) {
+            larguraFinal = altura; alturaFinal = largura;
+        }
+        const pdf = new jsPDF({
+            orientation: orientacao,
+            unit: 'mm',
+            format: [larguraFinal, alturaFinal]
+        });
+
+        canvasesLote = [];
+        let algumOk = false;
+
+        // 1) Processa etiquetas ZPL
+        for (let i = 0; i < etiquetasZpl.length; i++) {
+            const comandos = parseZPL(etiquetasZpl[i]);
+            if (comandos.length === 0) {
+                console.warn(`Etiqueta ZPL ${i + 1} sem comandos reconhecidos, pulando.`);
+                continue;
+            }
+            algumOk = true;
+
+            const canvas = renderizarCanvasOffscreen(comandos, largura, altura, dpi);
+
+            const temQR = comandos.some(c => c.tipo === 'qrcode');
+            if (temQR) await new Promise(r => setTimeout(r, 250));
+
+            canvasesLote.push(canvas);
+            adicionarCanvasAoPdf(pdf, canvas, canvasesLote.length - 1, larguraFinal, alturaFinal, orientacao);
+            await atualizarProgresso(canvasesLote.length, qtd);
+        }
+
+        // 2) Processa canvases importados (PDF/imagens de marketplace)
+        for (let i = 0; i < canvasesImportados.length; i++) {
+            algumOk = true;
+            const canvas = canvasesImportados[i];
+            canvasesLote.push(canvas);
+            adicionarCanvasAoPdf(pdf, canvas, canvasesLote.length - 1, larguraFinal, alturaFinal, orientacao);
+            await atualizarProgresso(canvasesLote.length, qtd);
+        }
+
+        if (!algumOk) {
+            throw new Error('Nenhuma etiqueta válida encontrada para converter.');
+        }
+
+        // Mostra a primeira etiqueta como preview no canvas principal
+        const primeiro = canvasesLote[0];
+        previewCanvas.width = primeiro.width;
+        previewCanvas.height = primeiro.height;
+        previewCanvas.getContext('2d').drawImage(primeiro, 0, 0);
+
+        ultimoPDF = pdf;
+
+        // Finaliza progresso
+        if (qtd > 1) {
+            progressoTexto.textContent = `✅ ${qtd} etiquetas prontas para download!`;
+            progressoFill.style.width = '100%';
+        }
+
+        // Mostra preview
+        previewArea.classList.add('visivel');
+        previewArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+        console.log(`Conversão concluída: ${qtd} etiqueta(s)`);
+    } catch (err) {
+        console.error('Erro na conversão:', err);
+        mostrarErro(`O urso se atrapalhou: ${err.message} 🐻`);
+        progressoLote.classList.remove('visivel');
+    } finally {
+        btnConverter.classList.remove('loading', 'pulse');
+        btnTexto.textContent = 'Converter para PDF';
+        iconeOriginal.style.display = '';
+        if (spinner.parentNode) spinner.remove();
+    }
+}
+
+// Insere um canvas como nova página no PDF (com fit mantendo proporção)
+function adicionarCanvasAoPdf(pdf, canvas, indice, larguraFinal, alturaFinal, orientacao) {
+    const imgData = canvas.toDataURL('image/png', 1.0);
+    if (indice > 0) pdf.addPage([larguraFinal, alturaFinal], orientacao);
+
+    // Fit mantendo proporção (importante para etiquetas de marketplace que vêm em tamanhos variados)
+    const ratioPagina = larguraFinal / alturaFinal;
+    const ratioCanvas = canvas.width / canvas.height;
+
+    let w = larguraFinal, h = alturaFinal, ox = 0, oy = 0;
+    if (ratioCanvas > ratioPagina) {
+        h = larguraFinal / ratioCanvas;
+        oy = (alturaFinal - h) / 2;
+    } else {
+        w = alturaFinal * ratioCanvas;
+        ox = (larguraFinal - w) / 2;
+    }
+    pdf.addImage(imgData, 'PNG', ox, oy, w, h);
+}
+
+async function atualizarProgresso(atual, total) {
+    if (total > 1) {
+        const pct = Math.round((atual / total) * 100);
+        progressoFill.style.width = pct + '%';
+        progressoTexto.textContent = `Processando ${atual} de ${total} etiquetas... (${pct}%)`;
+        btnTexto.textContent = `Convertendo lote (${atual}/${total})...`;
+        await new Promise(r => setTimeout(r, 10));
+    }
+}
+
+// Versão offscreen do renderizador (não usa o canvas de preview)
+function renderizarCanvasOffscreen(comandos, larguraMm, alturaMm, dpi) {
+    const mmParaPx  = dpi / 25.4;
+    const larguraPx = Math.round(larguraMm * mmParaPx);
+    const alturaPx  = Math.round(alturaMm * mmParaPx);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = larguraPx;
+    canvas.height = alturaPx;
+
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, larguraPx, alturaPx);
+    ctx.fillStyle = 'black';
+    ctx.strokeStyle = 'black';
+
+    const escalaZpl = dpi / 203;
+
+    for (const cmd of comandos) {
+        try {
+            desenharComando(ctx, cmd, escalaZpl);
+        } catch (err) {
+            console.warn('Erro ao desenhar comando, ignorado:', cmd, err);
+        }
+    }
+
+    return canvas;
+}
+
+function baixarPDF() {
+    if (!ultimoPDF) {
+        mostrarErro('Nenhum PDF gerado ainda. Clique em "Converter" primeiro.');
+        return;
+    }
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const nomeArquivo = `etiqueta_t3d_${timestamp}.pdf`;
+    ultimoPDF.save(nomeArquivo);
+    console.log('PDF baixado:', nomeArquivo);
+}
+
+async function baixarPNG() {
+    if (!canvasesLote || canvasesLote.length === 0) {
+        if (!previewCanvas || previewCanvas.width === 0) {
+            mostrarErro('Nenhuma imagem gerada ainda. Clique em "Converter" primeiro.');
+            return;
+        }
+        // Fallback: baixa só o preview
+        canvasesLote = [previewCanvas];
+    }
+
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+
+    // Se for só 1 etiqueta, baixa direto como PNG
+    if (canvasesLote.length === 1) {
+        canvasesLote[0].toBlob((blob) => {
+            baixarBlob(blob, `etiqueta_t3d_${timestamp}.png`);
+        }, 'image/png');
+        return;
+    }
+
+    // Lote: empacota tudo num ZIP
+    try {
+        const zip = new JSZip();
+        for (let i = 0; i < canvasesLote.length; i++) {
+            const blob = await new Promise(r => canvasesLote[i].toBlob(r, 'image/png'));
+            const nome = `etiqueta_${String(i + 1).padStart(3, '0')}.png`;
+            zip.file(nome, blob);
+        }
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        baixarBlob(zipBlob, `lote_etiquetas_t3d_${timestamp}.zip`);
+        console.log(`ZIP gerado com ${canvasesLote.length} etiquetas`);
+    } catch (err) {
+        console.error('Erro ao gerar ZIP:', err);
+        mostrarErro(`Erro ao gerar ZIP: ${err.message}`);
+    }
+}
+
+function baixarBlob(blob, nome) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = nome;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    console.log('Baixado:', nome);
+}
+
+/* =========================================
+   Imprimir - abre o diálogo nativo do navegador
+   Funciona em qualquer impressora (Zebra, laser, jato de tinta, etc.)
+   ========================================= */
+function imprimir() {
+    if (!canvasesLote || canvasesLote.length === 0) {
+        if (!previewCanvas || previewCanvas.width === 0) {
+            mostrarErro('Nenhuma etiqueta gerada ainda. Clique em "Converter" primeiro.');
+            return;
+        }
+        canvasesLote = [previewCanvas];
+    }
+
+    const largura   = parseFloat(cfgLargura.value) || 100;
+    const altura    = parseFloat(cfgAltura.value) || 50;
+    const orientacao = cfgOrientacao.value;
+
+    // Aplica orientação
+    let larguraFinal = largura, alturaFinal = altura;
+    if (orientacao === 'l' && largura < altura) {
+        larguraFinal = altura; alturaFinal = largura;
+    } else if (orientacao === 'p' && largura > altura) {
+        larguraFinal = altura; alturaFinal = largura;
+    }
+
+    // Converte canvases em imagens data URL
+    const imagens = canvasesLote.map(c => c.toDataURL('image/png'));
+
+    // Cria iframe oculto com a página pronta para impressão
+    let iframe = document.getElementById('iframe-impressao');
+    if (iframe) iframe.remove();
+
+    iframe = document.createElement('iframe');
+    iframe.id = 'iframe-impressao';
+    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument || iframe.contentWindow.document;
+
+    // Monta o documento do iframe via DOM API (sem doc.write com strings de tags)
+    // Isso evita qualquer conflito de parser quando o arquivo é servido.
+    const docHead = doc.head || doc.getElementsByTagName('head')[0];
+    const docBody = doc.body || doc.getElementsByTagName('body')[0];
+
+    // Título
+    doc.title = 'Imprimir etiquetas T3D';
+
+    // Meta charset
+    const meta = doc.createElement('meta');
+    meta.setAttribute('charset', 'UTF-8');
+    docHead.appendChild(meta);
+
+    // Estilos injetados por propriedade (sem string com tags)
+    const styleEl = doc.createElement('style');
+    styleEl.appendChild(doc.createTextNode(
+        '@page{size:' + larguraFinal + 'mm ' + alturaFinal + 'mm;margin:0;}'
+        + '*{margin:0;padding:0;box-sizing:border-box;}'
+        + 'html,body{width:' + larguraFinal + 'mm;background:white;}'
+        + '.etiqueta{width:' + larguraFinal + 'mm;height:' + alturaFinal + 'mm;'
+        + 'page-break-after:always;page-break-inside:avoid;'
+        + 'display:flex;align-items:center;justify-content:center;overflow:hidden;background:white;}'
+        + '.etiqueta:last-child{page-break-after:auto;}'
+        + '.etiqueta img{max-width:100%;max-height:100%;width:auto;height:auto;'
+        + 'object-fit:contain;display:block;}'
+        + '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}'
+    ));
+    docHead.appendChild(styleEl);
+
+    // Limpa e monta o body com as etiquetas
+    while (docBody.firstChild) docBody.removeChild(docBody.firstChild);
+    imagens.forEach(function (src) {
+        const divEt = doc.createElement('div');
+        divEt.className = 'etiqueta';
+        const imgEl = doc.createElement('img');
+        imgEl.src = src;
+        divEt.appendChild(imgEl);
+        docBody.appendChild(divEt);
+    });
+
+    // Aguarda as imagens carregarem antes de imprimir
+    const imgs = doc.querySelectorAll('img');
+    let carregadas = 0;
+    const total = imgs.length;
+
+    function talvezImprimir() {
+        carregadas++;
+        if (carregadas >= total) {
+            setTimeout(() => {
+                try {
+                    iframe.contentWindow.focus();
+                    iframe.contentWindow.print();
+                    console.log(`Abrindo diálogo de impressão com ${total} etiqueta(s)`);
+                } catch (err) {
+                    console.error('Erro ao imprimir:', err);
+                    mostrarErro('O urso não conseguiu abrir o diálogo de impressão. 🐻');
+                }
+            }, 200);
+        }
+    }
+
+    if (total === 0) {
+        mostrarErro('Nenhuma etiqueta para imprimir.');
+        return;
+    }
+
+    imgs.forEach(img => {
+        if (img.complete) talvezImprimir();
+        else {
+            img.addEventListener('load', talvezImprimir);
+            img.addEventListener('error', talvezImprimir);
+        }
+    });
+}
+
+function novaConversao() {
+    zplInput.value = '';
+    atualizarContador();
+    previewArea.classList.remove('visivel');
+    progressoLote.classList.remove('visivel');
+    loteBadge.classList.remove('visivel');
+    esconderErro();
+    limparArquivo();
+    ultimoPDF = null;
+    canvasesLote = [];
+    canvasesImportados = [];
+    cfgPlataforma.value = 'custom';
+    zplInput.focus();
+}
+
+function mostrarErro(msg) {
+    mensagemTexto.textContent = msg;
+    mensagemErro.classList.add('visivel');
+}
+
+function esconderErro() {
+    mensagemErro.classList.remove('visivel');
+}
+</script>
+
+</body>
+</html>
